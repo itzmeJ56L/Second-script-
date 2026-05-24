@@ -1,0 +1,282 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local AimEnabled = false
+local HighlightEnabled = false
+local FlyEnabled = false
+local HitboxEnabled = false
+local WallhackEnabled = false
+local InsaneSpeedEnabled = false
+
+local BaseFlySpeed = 10
+local InsaneFlySpeed = 10
+local HitboxSize = 5
+
+local BodyVelocity
+local BodyGyro
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AssistGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = game.CoreGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 240, 0, 360)
+MainFrame.Position = UDim2.new(0.5, -120, 0.5, -180)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 14)
+Corner.Parent = MainFrame
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Thickness = 2
+Stroke.Color = Color3.fromRGB(80, 80, 80)
+Stroke.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundTransparency = 1
+Title.Text = "Training Assist"
+Title.TextColor3 = Color3.new(1,1,1)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 22
+Title.Parent = MainFrame
+
+local function CreateButton(text, posY)
+    local Button = Instance.new("TextButton")
+    Button.Size = UDim2.new(0.85, 0, 0, 35)
+    Button.Position = UDim2.new(0.075, 0, 0, posY)
+    Button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    Button.TextColor3 = Color3.new(1,1,1)
+    Button.Font = Enum.Font.GothamSemibold
+    Button.TextSize = 14
+    Button.Text = text
+    Button.Parent = MainFrame
+
+    local BtnCorner = Instance.new("UICorner")
+    BtnCorner.CornerRadius = UDim.new(0, 10)
+    BtnCorner.Parent = Button
+
+    return Button
+end
+
+local AimButton = CreateButton("Aim Assist [K] OFF", 50)
+local HighlightButton = CreateButton("Highlights [J] OFF", 95)
+local FlyButton = CreateButton("Fly [O] OFF", 140)
+local HitboxButton = CreateButton("Hitbox [T] OFF", 185)
+local WallhackButton = CreateButton("Wallhack [I] OFF", 230)
+local InsaneSpeedButton = CreateButton("Insane Speed [P] OFF", 275)
+local ResetButton = CreateButton("RESET ALL OPTIONS", 320)
+ResetButton.BackgroundColor3 = Color3.fromRGB(150, 35, 35)
+
+local function GetCharacter(player)
+    if player.Character then return player.Character end
+    local Map = workspace:FindFirstChild("Map")
+    if Map then
+        local Characters = Map:FindFirstChild("Characters")
+        if Characters then
+            return Characters:FindFirstChild(player.Name)
+        end
+    end
+    return nil
+end
+
+local function GetClosestTarget()
+    local Closest
+    local ShortestDistance = math.huge
+
+    for _, Player in pairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer then
+            local Char = GetCharacter(Player)
+            if Char and Char:FindFirstChild("Head") then
+                local Head = Char.Head
+                local Humanoid = Char:FindFirstChild("Humanoid")
+                local Alive = true
+                if Humanoid and Humanoid.Health <= 0 then
+                    Alive = false
+                end
+                if Alive then
+                    local Position, Visible = Camera:WorldToViewportPoint(Head.Position)
+                    if WallhackEnabled or Visible then
+                        local Distance = (Vector2.new(Position.X, Position.Y) - Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)).Magnitude
+                        if Distance < ShortestDistance then
+                            ShortestDistance = Distance
+                            Closest = Head
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return Closest
+end
+
+local function UpdateHighlights()
+    for _, Player in pairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer then
+            local Char = GetCharacter(Player)
+            if Char then
+                local Existing = Char:FindFirstChild("AssistHighlight")
+                if HighlightEnabled then
+                    if not Existing then
+                        local Highlight = Instance.new("Highlight")
+                        Highlight.Name = "AssistHighlight"
+                        Highlight.FillColor = Color3.fromRGB(255, 0, 0)
+                        Highlight.FillTransparency = 0.5
+                        Highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                        Highlight.OutlineTransparency = 0
+                        Highlight.DepthMode = WallhackEnabled and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+                        Highlight.Parent = Char
+                    else
+                        Existing.DepthMode = WallhackEnabled and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+                    end
+                else
+                    if Existing then
+                        Existing:Destroy()
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function UpdateHitboxes()
+    for _, Player in pairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer then
+            local Char = GetCharacter(Player)
+            if Char and Char:FindFirstChild("Head") then
+                local Head = Char.Head
+                if HitboxEnabled then
+                    Head.Size = Vector3.new(HitboxSize, HitboxSize, HitboxSize)
+                    Head.Transparency = 0.5
+                    Head.CanCollide = false
+                else
+                    Head.Size = Vector3.new(2, 1, 1)
+                    Head.Transparency = 0
+                    Head.CanCollide = true
+                end
+            end
+        end
+    end
+end
+
+local function ToggleAim()
+    AimEnabled = not AimEnabled
+    AimButton.Text = "Aim Assist [K] " .. (AimEnabled and "ON" or "OFF")
+end
+
+local function ToggleHighlights()
+    HighlightEnabled = not HighlightEnabled
+    HighlightButton.Text = "Highlights [J] " .. (HighlightEnabled and "ON" or "OFF")
+    UpdateHighlights()
+end
+
+local function ToggleHitbox()
+    HitboxEnabled = not HitboxEnabled
+    HitboxButton.Text = "Hitbox [T] " .. (HitboxEnabled and "ON" or "OFF")
+    UpdateHitboxes()
+end
+
+local function ToggleWallhack()
+    WallhackEnabled = not WallhackEnabled
+    WallhackButton.Text = "Wallhack [I] " .. (WallhackEnabled and "ON" or "OFF")
+    UpdateHighlights()
+end
+
+local function ToggleInsaneSpeed()
+    InsaneSpeedEnabled = not InsaneSpeedEnabled
+    InsaneSpeedButton.Text = "Insane Speed [P] " .. (InsaneSpeedEnabled and "ON" or "OFF")
+end
+
+local function ToggleFlight()
+    FlyEnabled = not FlyEnabled
+    FlyButton.Text = "Fly [O] " .. (FlyEnabled and "ON" or "OFF")
+
+    local Character = GetCharacter(LocalPlayer)
+    if Character and Character:FindFirstChild("HumanoidRootPart") then
+        local HRP = Character.HumanoidRootPart
+        if FlyEnabled then
+            BodyVelocity = Instance.new("BodyVelocity")
+            BodyVelocity.MaxForce = Vector3.new(999999,999999,999999)
+            BodyVelocity.Velocity = Vector3.zero
+            BodyVelocity.Parent = HRP
+
+            BodyGyro = Instance.new("BodyGyro")
+            BodyGyro.MaxTorque = Vector3.new(999999,999999,999999)
+            BodyGyro.CFrame = HRP.CFrame
+            BodyGyro.Parent = HRP
+        else
+            if BodyVelocity then BodyVelocity:Destroy() BodyVelocity = nil end
+            if BodyGyro then BodyGyro:Destroy() BodyGyro = nil end
+        end
+    end
+end
+
+local function ResetAllOptions()
+    AimEnabled = false
+    HighlightEnabled = false
+    FlyEnabled = false
+    HitboxEnabled = false
+    WallhackEnabled = false
+    InsaneSpeedEnabled = false
+
+    AimButton.Text = "Aim Assist [K] OFF"
+    HighlightButton.Text = "Highlights [J] OFF"
+    FlyButton.Text = "Fly [O] OFF"
+    HitboxButton.Text = "Hitbox [T] OFF"
+    WallhackButton.Text = "Wallhack [I] OFF"
+    InsaneSpeedButton.Text = "Insane Speed [P] OFF"
+
+    UpdateHighlights()
+    UpdateHitboxes()
+
+    if BodyVelocity then BodyVelocity:Destroy() BodyVelocity = nil end
+    if BodyGyro then BodyGyro:Destroy() BodyGyro = nil end
+end
+
+RunService.RenderStepped:Connect(function()
+    if AimEnabled then
+        local Target = GetClosestTarget()
+        if Target then
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, Target.Position)
+        end
+    end
+
+    local LocalChar = GetCharacter(LocalPlayer)
+    if FlyEnabled and LocalChar and LocalChar:FindFirstChild("HumanoidRootPart") then
+        local HRP = LocalChar.HumanoidRootPart
+        local MoveDirection = Vector3.zero
+
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then MoveDirection = MoveDirection + Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then MoveDirection = MoveDirection - Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then MoveDirection = MoveDirection - Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then MoveDirection = MoveDirection + Camera.CFrame.RightVector end
+
+        if BodyVelocity then
+            local CurrentSpeed = InsaneSpeedEnabled and InsaneFlySpeed or BaseFlySpeed
+            if MoveDirection.Magnitude > 0 then
+                BodyVelocity.Velocity = MoveDirection.Unit * CurrentSpeed
+            else
+                BodyVelocity.Velocity = Vector3.zero
+            end
+        end
+    end
+end)
+
+Players.PlayerAdded:Connect(function(Player)
+    Player.CharacterAdded:Connect(function()
+        task.wait(1)
+        if HighlightEnabled or WallhackEnabled then UpdateHighlights() end
+        if HitboxEnabled then UpdateHitboxes() end
+    end)
+end)
+
+workspace.DescendantAdded:Connect(function(descendant)
+
